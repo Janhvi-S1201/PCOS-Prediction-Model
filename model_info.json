@@ -1,0 +1,73 @@
+{
+  "selected_model": "logistic_regression",
+  "selection_metric": "highest cross-validated recall, then F1, then ROC-AUC",
+  "features": [
+    "Age (yrs)",
+    "Weight (Kg)",
+    "Height(Cm)",
+    "BMI",
+    "Blood Group",
+    "Pulse rate(bpm)",
+    "RR (breaths/min)",
+    "Hb(g/dl)",
+    "Cycle(R/I)",
+    "Cycle length(days)",
+    "Marraige Status (Yrs)",
+    "Pregnant(Y/N)",
+    "No. of abortions",
+    "Hip(inch)",
+    "Waist(inch)",
+    "Waist:Hip Ratio",
+    "Weight gain(Y/N)",
+    "hair growth(Y/N)",
+    "Skin darkening (Y/N)",
+    "Hair loss(Y/N)",
+    "Pimples(Y/N)",
+    "Fast food (Y/N)",
+    "Reg.Exercise(Y/N)",
+    "BP _Systolic (mmHg)",
+    "BP _Diastolic (mmHg)"
+  ],
+  "leaderboard": {
+    "logistic_regression": {
+      "accuracy": 0.8225,
+      "roc_auc": 0.8762,
+      "f1": 0.7476,
+      "recall": 0.8025
+    },
+    "svm_rbf": {
+      "accuracy": 0.8244,
+      "roc_auc": 0.8748,
+      "f1": 0.741,
+      "recall": 0.763
+    },
+    "naive_bayes": {
+      "accuracy": 0.8152,
+      "roc_auc": 0.8696,
+      "f1": 0.7327,
+      "recall": 0.7746
+    },
+    "random_forest": {
+      "accuracy": 0.8189,
+      "roc_auc": 0.8843,
+      "f1": 0.7136,
+      "recall": 0.69
+    }
+  },
+  "holdout_metrics": {
+    "accuracy": 0.8257,
+    "roc_auc": 0.8824,
+    "f1": 0.7467,
+    "recall": 0.7778,
+    "confusion_matrix": [
+      [
+        63,
+        10
+      ],
+      [
+        8,
+        28
+      ]
+    ]
+  }
+}
