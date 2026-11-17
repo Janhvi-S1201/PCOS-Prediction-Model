@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PCOS Risk Analyzer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #f5f4f0;
+    --surface:   #ffffff;
+    --border:    #e2e0d8;
+    --text:      #1a1917;
+    --muted:     #6b6960;
+    --accent:    #185FA5;
+    --accent-lt: #E6F1FB;
+    --low:       #3B6D11;
+    --low-bg:    #EAF3DE;
+    --mod:       #854F0B;
+    --mod-bg:    #FAEEDA;
+    --high:      #A32D2D;
+    --high-bg:   #FCEBEB;
+    --radius:    10px;
+    --radius-lg: 14px;
+    --font:      'Segoe UI', system-ui, sans-serif;
+  }
+
+  body { font-family: var(--font); background: var(--bg); color: var(--text); min-height: 100vh; padding: 2rem 1rem 4rem; }
+
+  .wrapper { max-width: 900px; margin: 0 auto; }
+
+  .header { text-align: center; margin-bottom: 2rem; }
+  .header h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.5px; }
+  .header p  { margin-top: 6px; font-size: 15px; color: var(--muted); max-width: 560px; margin-inline: auto; line-height: 1.6; }
+
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.5rem; margin-bottom: 1.25rem; }
+  .card-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 1.1rem; }
+
+  .g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .g3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
+  .g4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .g2,.g3,.g4 { grid-template-columns: 1fr 1fr; } }
+  @media (max-width: 420px) { .g2,.g3,.g4 { grid-template-columns: 1fr; } }
+
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .hint { font-size: 11px; color: #9b9890; margin-top: 2px; }
+
+  input[type="number"], select {
+    padding: 9px 12px; font-size: 14px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: #fafaf8; color: var(--text);
+    outline: none; width: 100%; transition: border-color 0.15s; font-family: var(--font);
+  }
+  input[type="number"]:focus, select:focus { border-color: var(--accent); background: #fff; }
+
+  .toggle-group { display: flex; gap: 6px; }
+  .tog {
+    flex: 1; padding: 8px 6px; font-size: 13px; font-weight: 500;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: #fafaf8; color: var(--muted); cursor: pointer;
+    transition: all 0.14s; font-family: var(--font);
+  }
+  .tog:hover { background: #f0efe9; }
+  .tog.on { background: var(--accent-lt); color: var(--accent); border-color: var(--accent); }
+
+  .btn-analyze {
+    display: block; width: 100%; padding: 14px; font-size: 16px; font-weight: 600;
+    font-family: var(--font); background: var(--accent); color: #fff; border: none;
+    border-radius: var(--radius-lg); cursor: pointer; margin-top: 0.25rem;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .btn-analyze:hover  { background: #0C447C; }
+  .btn-analyze:active { transform: scale(0.99); }
+  .btn-analyze:disabled { background: #9ab8d8; cursor: not-allowed; }
+
+  .result-hero { border-radius: var(--radius-lg); padding: 2rem; text-align: center; margin-bottom: 1.25rem; }
+  .result-hero.low  { background: var(--low-bg);  border: 1px solid #b8d99a; }
+  .result-hero.mod  { background: var(--mod-bg);  border: 1px solid #f5c469; }
+  .result-hero.high { background: var(--high-bg); border: 1px solid #f0a0a0; }
+
+  .pct-display { font-size: 64px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
+  .result-hero.low  .pct-display { color: var(--low); }
+  .result-hero.mod  .pct-display { color: var(--mod); }
+  .result-hero.high .pct-display { color: var(--high); }
+
+  .risk-title { font-size: 22px; font-weight: 600; margin-top: 6px; }
+  .result-hero.low  .risk-title { color: var(--low); }
+  .result-hero.mod  .risk-title { color: var(--mod); }
+  .result-hero.high .risk-title { color: var(--high); }
+
+  .risk-desc { font-size: 14px; margin-top: 8px; line-height: 1.55; max-width: 480px; margin-inline: auto; }
+  .result-hero.low  .risk-desc { color: #3B6D11; }
+  .result-hero.mod  .risk-desc { color: #634010; }
+  .result-hero.high .risk-desc { color: #8c2020; }
+
+  .metric-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 1.25rem; }
+  @media (max-width: 480px) { .metric-row { grid-template-columns: 1fr; } }
+  .metric { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; }
+  .metric .mlabel { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 4px; }
+  .metric .mval   { font-size: 20px; font-weight: 600; color: var(--text); }
+  .metric .mval.sm { font-size: 13px; padding-top: 3px; }
+
+  .chart-wrap { position: relative; width: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); }
+  .legend-dot  { width: 10px; height: 10px; border-radius: 3px; flex-shrink: 0; }
+
+  .contrib-list { display: flex; flex-direction: column; gap: 10px; }
+  .contrib-row  { display: flex; flex-direction: column; gap: 4px; }
+  .contrib-header { display: flex; justify-content: space-between; font-size: 13px; }
+  .contrib-name { color: var(--text); font-weight: 500; }
+  .contrib-pct  { color: var(--muted); }
+  .contrib-bar-bg { height: 8px; border-radius: 4px; background: #ebebeb; overflow: hidden; }
+  .contrib-bar    { height: 100%; border-radius: 4px; transition: width 0.6s ease; }
+
+  .disclaimer {
+    background: #fff8e6; border: 1px solid #f5c469; border-radius: var(--radius);
+    padding: 0.9rem 1.1rem; font-size: 13px; color: #634010; line-height: 1.55; margin-top: 1.25rem;
+  }
+  .disclaimer strong { font-weight: 600; }
+
+  .loader { display: none; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--muted); padding: 0.5rem 0; }
+  .spinner { width: 18px; height: 18px; border: 2px solid #ddd; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .hidden { display: none !important; }
+
+  /* API status badge */
+  .api-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; padding: 4px 10px; border-radius: 20px; margin-bottom: 1rem; }
+  .api-badge.connected    { background: #EAF3DE; color: #3B6D11; border: 1px solid #b8d99a; }
+  .api-badge.disconnected { background: #FCEBEB; color: #A32D2D; border: 1px solid #f0a0a0; }
+  .api-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .api-badge.connected .api-dot    { background: #3B6D11; }
+  .api-badge.disconnected .api-dot { background: #A32D2D; }
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <div class="header">
+    <h1>PCOS Risk Analyzer</h1>
+    <p>Enter your health details below — exactly as measured. The model uses your actual values to compute a personal SHAP-based risk breakdown.</p>
+    <div style="margin-top:10px;">
+      <span class="api-badge disconnected" id="apiBadge">
+        <span class="api-dot"></span><span id="apiStatus">Checking Flask API…</span>
+      </span>
+    </div>
+  </div>
+
+  <form id="form" onsubmit="handleSubmit(event)">
+
+    <!-- ── SECTION 1: Body Measurements ── -->
+    <div class="card">
+      <div class="card-title">Body measurements</div>
+      <div class="g4">
+        <div class="field">
+          <label>Age (years)</label>
+          <input type="number" id="f_age" value="26" min="12" max="60" required>
+        </div>
+        <div class="field">
+          <label>Weight (kg)</label>
+          <input type="number" id="f_weight" value="58" step="0.1" min="25" max="200" required>
+        </div>
+        <div class="field">
+          <label>Height (cm)</label>
+          <input type="number" id="f_height" value="160" step="0.1" min="100" max="220" required>
+        </div>
+        <div class="field">
+          <label>BMI (kg/m²)</label>
+          <input type="number" id="f_bmi" value="22.5" step="0.1" min="10" max="60" required>
+          <span class="hint">weight÷height²  (auto-fill below)</span>
+        </div>
+      </div>
+      <div style="margin-top:10px; text-align:right;">
+        <button type="button" onclick="calcBMI()" style="font-size:12px; padding:5px 12px; border:1px solid var(--border); border-radius:var(--radius); background:#fafaf8; cursor:pointer; color:var(--accent);">
+          Auto-calculate BMI from Weight &amp; Height
+        </button>
+      </div>
+    </div>
+
+    <!-- ── SECTION 2: Measurements (inches) ── -->
+    <div class="card">
+      <div class="card-title">Waist &amp; hip measurements</div>
+      <div class="g3">
+        <div class="field">
+          <label>Waist (inches)</label>
+          <input type="number" id="f_waist" value="30" step="0.1" min="15" max="80" required>
+        </div>
+        <div class="field">
+          <label>Hip (inches)</label>
+          <input type="number" id="f_hip" value="38" step="0.1" min="20" max="80" required>
+        </div>
+        <div class="field">
+          <label>Waist-to-Hip Ratio</label>
+          <input type="number" id="f_whr" value="0.79" step="0.01" min="0.4" max="1.5" required>
+          <span class="hint">waist ÷ hip  (auto-fill below)</span>
+        </div>
+      </div>
+      <div style="margin-top:10px; text-align:right;">
+        <button type="button" onclick="calcWHR()" style="font-size:12px; padding:5px 12px; border:1px solid var(--border); border-radius:var(--radius); background:#fafaf8; cursor:pointer; color:var(--accent);">
+          Auto-calculate WHR from Waist &amp; Hip
+        </button>
+      </div>
+    </div>
+
+    <!-- ── SECTION 3: Cycle & Reproductive ── -->
+    <div class="card">
+      <div class="card-title">Menstrual cycle &amp; reproductive history</div>
+      <div class="g3">
+        <div class="field">
+          <label>Cycle regularity</label>
+          <select id="f_cycle_ri">
+            <option value="2">Regular</option>
+            <option value="4">Irregular</option>
+          </select>
+          <span class="hint">2 = Regular, 4 = Irregular</span>
+        </div>
+        <div class="field">
+          <label>Bleeding duration (days)</label>
+          <input type="number" id="f_cycle_len" value="5" min="1" max="14" required>
+          <span class="hint">Enter period bleeding days, not the full 28 to 45 day menstrual cycle</span>
+        </div>
+        <div class="field">
+          <label>No. of abortions</label>
+          <input type="number" id="f_abortions" value="0" min="0" max="20" required>
+        </div>
+      </div>
+      <div class="g2" style="margin-top:14px;">
+        <div class="field">
+          <label>Years since marriage</label>
+          <input type="number" id="f_marital" value="0" min="0" max="50" step="1" required>
+          <span class="hint">Enter 0 if unmarried</span>
+        </div>
+        <div class="field">
+          <label>Currently pregnant</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="pregnant" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="pregnant" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 4: Vitals ── -->
+    <div class="card">
+      <div class="card-title">Vitals</div>
+      <div class="g3">
+        <div class="field">
+          <label>Pulse rate (bpm)</label>
+          <input type="number" id="f_pulse" value="76" min="30" max="160" required>
+        </div>
+        <div class="field">
+          <label>Respiratory rate (breaths/min)</label>
+          <input type="number" id="f_rr" value="18" min="8" max="40" required>
+        </div>
+        <div class="field">
+          <label>Hemoglobin (g/dL)</label>
+          <input type="number" id="f_hb" value="13" step="0.1" min="4" max="20" required>
+        </div>
+      </div>
+      <div class="g2" style="margin-top:14px;">
+        <div class="field">
+          <label>Systolic BP (mmHg)</label>
+          <input type="number" id="f_bp_sys" value="110" min="60" max="220" required>
+        </div>
+        <div class="field">
+          <label>Diastolic BP (mmHg)</label>
+          <input type="number" id="f_bp_dia" value="70" min="40" max="140" required>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 5: Blood Group ── -->
+    <div class="card">
+      <div class="card-title">Blood group</div>
+      <div class="g4">
+        <div class="field">
+          <label>Blood group</label>
+          <select id="f_blood_group">
+            <option value="A+">A+</option>
+            <option value="A-">A-</option>
+            <option value="B+">B+</option>
+            <option value="B-">B-</option>
+            <option value="O+" selected>O+</option>
+            <option value="O-">O-</option>
+            <option value="AB+">AB+</option>
+            <option value="AB-">AB-</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 6: Symptoms ── -->
+    <div class="card">
+      <div class="card-title">Symptoms</div>
+      <div class="g3">
+        <div class="field">
+          <label>Weight gain</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="weight_gain" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="weight_gain" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Excess hair growth</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="hair_growth" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="hair_growth" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Skin darkening</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="skin_dark" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="skin_dark" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Hair loss / thinning</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="hair_loss" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="hair_loss" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Pimples / acne</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="pimples" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="pimples" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── SECTION 7: Lifestyle ── -->
+    <div class="card">
+      <div class="card-title">Lifestyle</div>
+      <div class="g2">
+        <div class="field">
+          <label>Frequent fast food</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="fast_food" data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="fast_food" data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>Regular exercise</label>
+          <div class="toggle-group">
+            <button type="button" class="tog on" data-f="exercise"  data-v="0" onclick="pick(this)">No</button>
+            <button type="button" class="tog"    data-f="exercise"  data-v="1" onclick="pick(this)">Yes</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-analyze" type="submit" id="analyzeBtn">Analyze my PCOS risk</button>
+    <div class="loader" id="loader"><div class="spinner"></div> Calculating your personal risk…</div>
+
+  </form>
+
+  <!-- ─── RESULTS ─── -->
+  <div id="results" class="hidden" style="margin-top:1.5rem;">
+
+    <div class="result-hero" id="heroCard">
+      <div class="pct-display" id="heroPct">—</div>
+      <div class="risk-title"  id="heroRisk">—</div>
+      <div class="risk-desc"   id="heroDesc">—</div>
+    </div>
+
+    <div class="metric-row">
+      <div class="metric">
+        <div class="mlabel">PCOS Probability</div>
+        <div class="mval" id="mPct">—</div>
+      </div>
+      <div class="metric">
+        <div class="mlabel">Risk level</div>
+        <div class="mval" id="mRisk">—</div>
+      </div>
+      <div class="metric">
+        <div class="mlabel">Top risk factor</div>
+        <div class="mval sm" id="mTop">—</div>
+      </div>
+    </div>
+
+    <!-- Pie chart: SHAP-based personal breakdown -->
+    <div class="card">
+      <div class="card-title">Your personal risk breakdown (SHAP values)</div>
+      <p style="font-size:13px; color:var(--muted); margin-bottom:12px; line-height:1.5;">
+        Slice size = how much <em>your</em> actual value for that feature pushed the result. Two people with the same probability can have completely different breakdowns.
+      </p>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#D85A30;"></div>Increases your risk</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#1D9E75;"></div>Decreases your risk</div>
+      </div>
+      <div class="chart-wrap" style="height:330px;">
+        <canvas id="pieChart"></canvas>
+      </div>
+      <div id="pieLegend" class="legend" style="margin-top:14px; margin-bottom:0;"></div>
+    </div>
+
+    <!-- Bar chart: your values vs reference -->
+    <div class="card">
+      <div class="card-title">Your numeric values vs healthy reference</div>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#378ADD;"></div>Your values</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#B4B2A9;"></div>Typical healthy</div>
+      </div>
+      <div class="chart-wrap" style="height:300px;">
+        <canvas id="barChart"></canvas>
+      </div>
+    </div>
+
+    <!-- SHAP contribution progress bars -->
+    <!-- <div class="card">
+      <div class="card-title">Top contributing factors — your SHAP values</div>
+      <div class="contrib-list" id="contribList"></div>
+    </div>
+
+    <div class="disclaimer">
+      <strong>Medical disclaimer:</strong> This tool is for educational purposes only and does not constitute medical advice. Please consult a qualified gynaecologist or endocrinologist for proper evaluation and diagnosis.
+    </div>
+
+  </div>
+</div> -->
+
+<script>
+// ── Toggle state — matches YN_COLS in Python exactly ──────────────────────────
+const TV = {
+  weight_gain: 0, hair_growth: 0, skin_dark: 0,
+  hair_loss:   0, pimples:     0, pregnant:  0,
+  fast_food:   0, exercise:    0,
+};
+
+function pick(btn) {
+  btn.closest('.toggle-group').querySelectorAll('.tog').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  TV[btn.dataset.f] = parseFloat(btn.dataset.v);
+}
+
+// ── Auto-calculations ─────────────────────────────────────────────────────────
+function calcBMI() {
+  const w = parseFloat(document.getElementById('f_weight').value);
+  const h = parseFloat(document.getElementById('f_height').value) / 100;
+  if (w > 0 && h > 0) document.getElementById('f_bmi').value = (w / (h * h)).toFixed(1);
+}
+function calcWHR() {
+  const w = parseFloat(document.getElementById('f_waist').value);
+  const h = parseFloat(document.getElementById('f_hip').value);
+  if (w > 0 && h > 0) document.getElementById('f_whr').value = (w / h).toFixed(2);
+}
+
+// ── Collect ALL 25 features — keys match FEATURE_NAMES in test4.py ──────
+function getVals() {
+  return {
+    // Numeric
+    'Age (yrs)':            parseFloat(document.getElementById('f_age').value),
+    'Weight (Kg)':          parseFloat(document.getElementById('f_weight').value),
+    'Height(Cm)':           parseFloat(document.getElementById('f_height').value),
+    'BMI':                  parseFloat(document.getElementById('f_bmi').value),
+    'Pulse rate(bpm)':      parseFloat(document.getElementById('f_pulse').value),
+    'RR (breaths/min)':     parseFloat(document.getElementById('f_rr').value),
+    'Hb(g/dl)':             parseFloat(document.getElementById('f_hb').value),
+    'Cycle(R/I)':           parseFloat(document.getElementById('f_cycle_ri').value),
+    'Cycle length(days)':   parseFloat(document.getElementById('f_cycle_len').value),
+    'No. of abortions':     parseFloat(document.getElementById('f_abortions').value),
+    'Hip(inch)':            parseFloat(document.getElementById('f_hip').value),
+    'Waist(inch)':          parseFloat(document.getElementById('f_waist').value),
+    'Waist:Hip Ratio':      parseFloat(document.getElementById('f_whr').value),
+    'BP _Systolic (mmHg)':  parseFloat(document.getElementById('f_bp_sys').value),
+    'Marraige Status (Yrs)':       document.getElementById('f_marital').value,
+    'BP _Diastolic (mmHg)': parseFloat(document.getElementById('f_bp_dia').value),
+    // Categorical — sent as strings so Flask's encode_user_input() handles them
+    'Blood Group':          document.getElementById('f_blood_group').value,
+    // Y/N (0 or 1)
+    'Pregnant(Y/N)':        TV.pregnant,
+    'Weight gain(Y/N)':     TV.weight_gain,
+    'hair growth(Y/N)':     TV.hair_growth,
+    'Skin darkening (Y/N)': TV.skin_dark,
+    'Hair loss(Y/N)':       TV.hair_loss,
+    'Pimples(Y/N)':         TV.pimples,
+    'Fast food (Y/N)':      TV.fast_food,
+    'Reg.Exercise(Y/N)':    TV.exercise,
+  };
+}
+
+// ── Human-readable labels for each feature ────────────────────────────────────
+const LABELS = {
+  'Age (yrs)':            'Age',
+  'Weight (Kg)':          'Weight',
+  'Height(Cm)':           'Height',
+  'BMI':                  'BMI',
+  'Blood Group':          'Blood Group',
+  'Pulse rate(bpm)':      'Pulse rate',
+  'RR (breaths/min)':     'Respiratory rate',
+  'Hb(g/dl)':             'Hemoglobin',
+  'Cycle(R/I)':           'Cycle regularity',
+  'Cycle length(days)':   'Bleeding duration',
+  'Marraige Status (Yrs)':       'Marraige Status (Yrs)',
+  'Pregnant(Y/N)':        'Pregnancy',
+  'No. of abortions':     'No. of abortions',
+  'Hip(inch)':            'Hip size',
+  'Waist(inch)':          'Waist size',
+  'Waist:Hip Ratio':      'Waist-to-Hip ratio',
+  'Weight gain(Y/N)':     'Weight gain',
+  'hair growth(Y/N)':     'Excess hair growth',
+  'Skin darkening (Y/N)': 'Skin darkening',
+  'Hair loss(Y/N)':       'Hair loss',
+  'Pimples(Y/N)':         'Pimples / acne',
+  'Fast food (Y/N)':      'Fast food habit',
+  'Reg.Exercise(Y/N)':    'Regular exercise',
+  'BP _Systolic (mmHg)':  'Systolic BP',
+  'BP _Diastolic (mmHg)': 'Diastolic BP',
+};
+
+// Healthy reference values for the bar chart comparison
+const REFS = {
+  'Age (yrs)': 26, 'Weight (Kg)': 58, 'Height(Cm)': 160, 'BMI': 22.5,
+  'Pulse rate(bpm)': 76, 'RR (breaths/min)': 18, 'Hb(g/dl)': 13,
+  'Cycle length(days)': 5, 'No. of abortions': 0,
+  'Hip(inch)': 38, 'Waist(inch)': 30, 'Waist:Hip Ratio': 0.79,
+  'BP _Systolic (mmHg)': 110, 'BP _Diastolic (mmHg)': 70,
+};
+
+// ── Risk info ─────────────────────────────────────────────────────────────────
+function riskInfo(pct, apiRiskLevel = null, screeningPositive = null) {
+  if (apiRiskLevel === 'Low Risk') return {
+    cls: 'low', label: 'Low Risk',
+    desc: 'Your indicators suggest a low likelihood of PCOS. Maintain healthy habits and attend regular check-ups.'
+  };
+  if (apiRiskLevel === 'High Risk') return {
+    cls: 'high', label: screeningPositive ? 'High Risk' : 'Moderate Risk',
+    desc: screeningPositive
+      ? 'Multiple indicators suggest a higher likelihood of PCOS. We strongly recommend a medical evaluation soon.'
+      : 'Several indicators are elevated. Consider tracking symptoms closely and consulting a gynaecologist if concerns continue.'
+  };
+  if (apiRiskLevel === 'Moderate Risk') return {
+    cls: 'mod', label: 'Moderate Risk',
+    desc: 'Some indicators are elevated. Consider discussing these results with a gynaecologist for further evaluation.'
+  };
+  if (pct < 20) return {
+    cls: 'low', label: 'Low Risk',
+    desc: 'Your indicators suggest a low likelihood of PCOS. Maintain healthy habits and attend regular check-ups.'
+  };
+  if (pct < 45) return {
+    cls: 'mod', label: 'Moderate Risk',
+    desc: 'Some indicators are elevated. Consider discussing these results with a gynaecologist for further evaluation.'
+  };
+  return {
+    cls: 'high', label: 'High Risk',
+    desc: 'Multiple indicators suggest a higher likelihood of PCOS. We strongly recommend a medical evaluation soon.'
+  };
+}
+
+// ── Chart instances ────────────────────────────────────────────────────────────
+let pieInst = null, barInst = null;
+
+// ── API connection check ───────────────────────────────────────────────────────
+async function checkAPI() {
+  try {
+    const r = await fetch('http://127.0.0.1:5000/model_info', { signal: AbortSignal.timeout(2000) });
+    if (r.ok) {
+      const b = document.getElementById('apiBadge');
+      b.className = 'api-badge connected';
+      document.getElementById('apiStatus').textContent = 'Flask API connected — using trained model';
+    }
+  } catch {
+    document.getElementById('apiStatus').textContent = 'Flask not running — results unavailable';
+  }
+}
+checkAPI();
+
+// ── Submit ─────────────────────────────────────────────────────────────────────
+async function handleSubmit(e) {
+  e.preventDefault();
+  const btn = document.getElementById('analyzeBtn');
+  const loader = document.getElementById('loader');
+  btn.disabled = true;
+  loader.style.display = 'flex';
+
+  const vals = getVals();
+  let result;
+
+  try {
+    const res = await fetch('http://127.0.0.1:5000/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(vals),
+      signal: AbortSignal.timeout(6000),
+    });
+    result = await res.json();
+    if (result.error) throw new Error(result.error);
+  } catch (err) {
+    btn.disabled = false;
+    loader.style.display = 'none';
+    alert('Could not reach Flask API.\n\nMake sure you ran:\n  python3 test4.py\n\nError: ' + err.message);
+    return;
+  }
+
+  btn.disabled = false;
+  loader.style.display = 'none';
+  renderResults(result, vals);
+}
+
+// ── Render results ─────────────────────────────────────────────────────────────
+function renderResults(result, vals) {
+  const pct  = Math.round(result.probability_pct);
+  const info = riskInfo(pct, result.risk_level, result.screening_positive);
+
+  // shap_contributions comes from Flask — keys are feature names, values are
+  // SHAP values computed specifically for this user's input (not global coefs)
+  const shapRaw = result.shap_contributions ?? {};
+
+  // Hero card
+  const hero = document.getElementById('heroCard');
+  hero.className = 'result-hero ' + info.cls;
+  document.getElementById('heroPct').textContent  = pct + '%';
+  document.getElementById('heroRisk').textContent = info.label;
+  document.getElementById('heroDesc').textContent = info.desc;
+
+  // Metrics
+  document.getElementById('mPct').textContent  = pct + '%';
+  document.getElementById('mRisk').textContent = info.label;
+  document.getElementById('results').classList.remove('hidden');
+
+  // Sort SHAP contributions by absolute value — largest personal impact first
+  const sorted = Object.entries(shapRaw)
+    .map(([k, v]) => ({ key: k, label: LABELS[k] ?? k, val: v }))
+    .sort((a, b) => Math.abs(b.val) - Math.abs(a.val));
+
+  const topPos = sorted.find(f => f.val > 0.005);
+  document.getElementById('mTop').textContent = topPos ? topPos.label : (sorted[0]?.label ?? '—');
+
+  // ── Pie chart: sized by THIS user's |SHAP| values ─────────────────────────
+  const top8   = sorted.slice(0, 8);
+  const total  = top8.reduce((s, f) => s + Math.abs(f.val), 0) || 1;
+  const colors = top8.map(f => f.val > 0.005 ? '#D85A30' : '#1D9E75');
+
+  if (window.Chart) {
+    if (pieInst) pieInst.destroy();
+    pieInst = new Chart(document.getElementById('pieChart'), {
+      type: 'doughnut',
+      data: {
+        labels: top8.map(f => f.label),
+        datasets: [{
+          data: top8.map(f => Math.abs(f.val)),
+          backgroundColor: colors,
+          borderWidth: 2,
+          borderColor: '#fff'
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => {
+                const p   = Math.round(ctx.parsed / total * 100);
+                const dir = top8[ctx.dataIndex].val > 0.005 ? '▲ pushes toward PCOS' : '▼ pushes away from PCOS';
+                return [`${ctx.label}: ${p}%`, dir];
+              }
+            }
+          }
+        }
+      }
+    });
+  }
+
+  // Pie legend with percentages
+  document.getElementById('pieLegend').innerHTML = top8.map((f, i) => {
+    const p = Math.round(Math.abs(f.val) / total * 100);
+    return `<div class="legend-item">
+      <div class="legend-dot" style="background:${colors[i]};"></div>
+      ${f.label} — ${p}%
+    </div>`;
+  }).join('');
+
+  // ── Bar chart: user values vs reference for numeric features ──────────────
+  const barKeys   = ['BMI','Waist:Hip Ratio','Cycle length(days)','BP _Systolic (mmHg)','Hb(g/dl)','Pulse rate(bpm)','RR (breaths/min)','Weight (Kg)'];
+  const barLabels = ['BMI','WHR','Cycle (days)','Systolic BP','Hemoglobin','Pulse','Resp. rate','Weight (kg)'];
+  const userBar   = barKeys.map(k => vals[k] ?? REFS[k]);
+  const refBar    = barKeys.map(k => REFS[k]);
+
+  if (window.Chart) {
+    if (barInst) barInst.destroy();
+    barInst = new Chart(document.getElementById('barChart'), {
+      type: 'bar',
+      data: {
+        labels: barLabels,
+        datasets: [
+          { label: 'Your values',     data: userBar, backgroundColor: '#378ADD', borderRadius: 5 },
+          { label: 'Typical healthy', data: refBar,  backgroundColor: '#B4B2A9', borderRadius: 5 }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 11 }, autoSkip: false, maxRotation: 30 } },
+          y: { grid: { color: 'rgba(0,0,0,0.05)' }, ticks: { font: { size: 11 } } }
+        }
+      }
+    });
+  }
+
+  // ── SHAP contribution progress bars ───────────────────────────────────────
+  const maxAbs = Math.max(...sorted.slice(0, 10).map(f => Math.abs(f.val)), 0.001);
+  document.getElementById('contribList').innerHTML = sorted.slice(0, 10).map(f => {
+    const barW  = Math.round(Math.abs(f.val) / maxAbs * 100);
+    const color = f.val > 0.005 ? '#D85A30' : '#1D9E75';
+    const dir   = f.val > 0.005 ? '▲' : '▼';
+    const shap  = (Math.round(Math.abs(f.val) * 1000) / 1000).toFixed(3);
+    return `<div class="contrib-row">
+      <div class="contrib-header">
+        <span class="contrib-name">${f.label}</span>
+        <span class="contrib-pct" style="color:${color}">${dir} ${shap}</span>
+      </div>
+      <div class="contrib-bar-bg">
+        <div class="contrib-bar" style="width:${barW}%; background:${color};"></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.getElementById('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+</script>
+</body>
+</html>
